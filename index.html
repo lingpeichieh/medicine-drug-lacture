@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>藥理學學習卡 (75題)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', 'Noto Sans TC', sans-serif; background-color: #FFFFFF; color: #1F1F1F; overflow-x: hidden; touch-action: manipulation; }
+        .card-container { perspective: 1000px; width: 100%; max-width: 450px; height: 320px; position: relative; }
+        .card-inner {
+            position: relative; width: 100%; height: 100%; text-align: center;
+            transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-style: preserve-3d; cursor: pointer;
+        }
+        .card-inner.is-flipped { transform: rotateY(180deg); }
+        .card-face {
+            position: absolute; width: 100%; height: 100%; backface-visibility: hidden;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 2rem; border-radius: 1.5rem; border: 1px solid #E5E7EB;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.04);
+        }
+        .card-front { background-color: #F9FAFB; }
+        .card-back { background-color: #F0F7FF; transform: rotateY(180deg); color: #1A56DB; }
+        
+        .feedback-overlay {
+            position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+            font-size: 8rem; font-weight: bold; z-index: 50; pointer-events: none;
+            opacity: 0; transform: scale(0.5);
+        }
+        .animate-feedback { animation: feedbackPop 0.5s ease-out forwards; }
+        @keyframes feedbackPop {
+            0% { opacity: 0; transform: scale(0.4); }
+            30% { opacity: 0.9; transform: scale(1.1); }
+            100% { opacity: 0; transform: scale(1.3); }
+        }
+
+        .badge {
+            position: absolute; top: 1rem; right: 1rem; width: 28px; height: 28px;
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-size: 12px; font-weight: bold; opacity: 0; transition: all 0.3s;
+        }
+        .badge.show { opacity: 1; }
+        .badge-correct { background-color: #DCFCE7; color: #16A34A; }
+        .badge-wrong { background-color: #FEE2E2; color: #DC2626; }
+        .badge-skipped { background-color: #F3F4F6; color: #6B7280; }
+
+        .btn-circle {
+            width: 64px; height: 64px; border-radius: 50%; display: flex;
+            align-items: center; justify-content: center; transition: all 0.2s;
+            border: 1px solid #E5E7EB; background: white;
+        }
+        .btn-circle:active { transform: scale(0.9); background: #F3F4F6; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between py-10 px-6">
+
+    <div class="w-full max-w-[450px] space-y-4">
+        <div class="flex justify-between items-end">
+            <div>
+                <span id="current-mode" class="text-[10px] font-black text-blue-500 uppercase tracking-widest block mb-1">精進模式</span>
+                <span class="text-2xl font-bold tracking-tighter" id="counter">1 / 75</span>
+            </div>
+            <div class="flex gap-1.5">
+                <div class="text-center px-2">
+                    <p class="text-[12px] font-bold text-gray-400 uppercase">學會</p>
+                    <p id="learned-stat" class="font-bold text-green-600">0</p>
+                </div>
+                <div class="text-center px-2 border-l">
+                    <p class="text-[12px] font-bold text-gray-400 uppercase">不熟</p>
+                    <p id="wrong-stat" class="font-bold text-red-600">0</p>
+                </div>
+                <div class="text-center px-2 border-l">
+                    <p class="text-[12px] font-bold text-gray-400 uppercase">跳過</p>
+                    <p id="skip-stat" class="font-bold text-gray-500">0</p>
+                </div>
+            </div>
+        </div>
+        <div class="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden">
+            <div id="progress-fill" class="h-full bg-black transition-all duration-500" style="width: 0%"></div>
+        </div>
+    </div>
+
+    <div class="card-container">
+        <div id="feedback" class="feedback-overlay"></div>
+        <div id="card" class="card-inner">
+            <div class="card-face card-front">
+                <div id="badge-front" class="badge"></div>
+                <span class="text-[12px] font-black text-gray-300 uppercase tracking-widest mb-6">Question</span>
+                <p id="question" class="text-xl font-medium leading-snug text-gray-800 px-4"></p>
+            </div>
+            <div class="card-face card-back">
+                <span class="text-[12px] font-black text-blue-300 uppercase tracking-widest mb-6">Answer</span>
+                <p id="answer" class="text-xl font-bold px-4"></p>
+            </div>
+        </div>
+    </div>
+
+    <div class="w-full max-w-[450px] flex flex-col items-center gap-8">
+        <div class="flex items-center gap-6">
+            <button id="mark-wrong" class="btn-circle shadow-sm">
+                <svg class="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+            
+            <button id="mark-skip" class="flex flex-col items-center group">
+                <div class="w-12 h-12 rounded-full border border-gray-200 flex items-center justify-center bg-gray-50 group-active:scale-95 transition-all">
+                    <svg class="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7"></path></svg>
+                </div>
+                <span class="text-[12px] font-black text-gray-400 mt-2 tracking-tighter">SKIP</span>
+            </button>
+
+            <button id="mark-correct" class="btn-circle shadow-sm">
+                <svg class="w-8 h-8 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+            </button>
+        </div>
+        
+        <div class="flex gap-4 items-center text-[12px] font-black text-gray-300 uppercase tracking-widest">
+            <button id="prev" class="hover:text-black">PREV</button>
+            <button id="shuffle" class="hover:text-blue-600 border-x px-4">SHUFFLE</button>
+            <button id="restart" class="hover:text-red-500 border-r pr-4">RESET</button>
+            <button id="next" class="hover:text-black">NEXT</button>
+        </div>
+    </div>
+
+    <script>
+        const allData = [
+            ["術語解析：SABA 的全稱與中文定義為何？", "short acting β2–agonist（短效 β2 作用劑）"],
+            ["術語解析：LAMA 的全稱與中文定義為何？", "long-acting muscarinic antagonist（長效蕈毒鹼拮抗劑）"],
+            ["藥理分類：Sympathomimetic 在自律神經藥物中又稱為什麼？", "Adrenergic（交感神經興奮劑）"],
+            ["藥理分類：Parasympatholytic 在自律神經藥物中又稱為什麼？", "Anticholinergic（抗膽鹼能藥物/副交感神經阻斷劑）"],
+            ["當交感神經興奮時，虹膜（Iris）的瞳孔會產生什麼變化？", "瞳孔放大（Pupil dilation）"],
+            ["副交感神經對心臟（Heart）的主要作用為何？", "心率和心臟收縮力降低（Heart rate and force decreased）"],
+            ["交感神經興奮對肺部（Lung）支氣管的主要影響為何？", "支氣長擴張（Bronchial dilation）"],
+            ["副交感神經對鼻黏膜（Nasal mucosa）的分泌物產生什麼影響？", "分泌量增加（Production increased）"],
+            ["當交感神經興奮時，腎臟（Kidney）的尿量會如何變化？", "尿量減少（Decreased urine）"],
+            ["刺激 α-receptor 會導致血管產生什麼變化？", "血管收縮（Vasoconstriction），進而導致血壓上升"],
+            ["刺激哪一種交感神經受體可用於治療休克狀態（Shock condition）？", "β1-receptor（增加心肌傳導、心率及收縮力）"],
+            ["刺激 β2-receptor 對於氣道黏膜纖毛清除率有何影響？", "刺激並增加清除率"],
+            ["在支氣管擴張的細胞信號傳導中，Gs 蛋白的哪一個亞單位（subunit）會解離以活化 adenylyl cyclase？", "α subunit"],
+            ["活化 adenylyl cyclase 後會導致哪一種第二信使（second messenger）的合成增加？", "cAMP (cyclic AMP)"],
+            ["cAMP 透過增加哪一種酵素的「失活」來導致平滑肌舒張？", "Myosin light chain kinase（肌凝蛋白輕鏈激酶）"],
+            ["細胞內 cAMP 增加時，對於細胞內鈣離子（intracellular calcium）濃度有何影響？", "導致鈣離子濃度降低"],
+            ["腎上腺素能支氣管擴張劑（Adrenergic bronchodilators）的主要臨床目的是什麼？", "舒張氣道平滑肌，以逆轉或改善氣流受阻"],
+            ["請列出至少三種適用腎上腺素能支氣管擴張劑的臨床疾病。", "氣喘（Asthma）、運動誘發性氣喘、慢性支氣管炎、肺氣腫、支氣管擴張症"],
+            ["SABA（如 Albuterol）在臨床上通常作為什麼用途的藥劑？", "救急藥劑（Rescue agent），用於緩解急性可逆性氣流受阻"],
+            ["SABA 藥物（如 Terbutaline）典型的給藥頻率為何？", "Q4-6（每 4 到 6 小時一次）"],
+            ["LABA 藥物的主要臨床用途為何？", "維持性支氣管擴張與支氣管痙攣的控制"],
+            ["請列出兩組給藥頻率為每日兩次（BID）的 LABA 藥物。", "Salmeterol, Formoterol 或 Arformoterol"],
+            ["Olodaterol 與 Indacaterol 的給藥頻率為何？", "QD（每日一次）"],
+            ["Epinephrine (Bosmin) 對於呼吸系統的主要作用受體為何？", "α 與 β2 受體"],
+            ["Epinephrine (Bosmin) 的作用起始時間（Onset）大約為何？", "3 至 5 分鐘"],
+            ["Epinephrine (Bosmin) 的作用持續時間（Duration）大約為何？", "1 至 3 小時"],
+            ["在呼吸道治療中，Epinephrine 針對 α 受體作用的臨床適應症為何？", "喘鳴（Stridor）"],
+            ["當使用噴霧器（Nebulizer）交付 1% Epinephrine 時，標準的藥物與生理食鹽水比例為何？", "1 ml 藥物 + 3 ml 生理食鹽水"],
+            ["類固醇（Corticosteroids）如何上調（Upregulate）抗發炎基因？", "促進 lipocortin 等物質的轉錄"],
+            ["類固醇透過抑制哪兩個主要的轉錄因子來減少發炎基因的表現？", "Activator protein-1 (AP-1) 與 nuclear factor-κb (nf-κb)"],
+            ["類固醇如何利用 iκb 蛋白來抑制發炎反應？", "上調 iκb 的表達，從而抑制 nf-κb"],
+            ["吸入性類固醇對於氣道中的肥大細胞（Mast cells）有何影響？", "減少肥大細胞數量，進而減少發炎介質的釋放"],
+            ["類固醇對氣道黏液分泌的抑制機制為何？", "抑制血漿滲出（Plasma exudation），進而減少黏液分泌"],
+            ["吸入式類固醇最常見的局部副作用除了鵝口瘡外，還有哪一項？", "發聲困難（Dysphonia）"],
+            ["如何預防吸入性類固醇引起的口腔念珠菌感染（鵝口瘡）？", "使用最低劑量、使用儲霧罐（Reservoir）以及用藥後漱口"],
+            ["Budesonide 的常見商品名為何？", "Pulmicort（普米克）"],
+            ["Pulmicort Turbuhaler 的單次劑量 通常是多少？", "200μg"],
+            ["Serotide Evohaler 其中一種常見的藥物濃度組合為何？", "250/25μg 每劑"],
+            ["刺激 β1-receptor 會產生哪些心臟效應？", "增加心肌傳導性、心率及收縮力"],
+            ["在交感神經反應中，腎上腺髓質會分泌哪兩種物質？", "Epinephrine（腎上腺素）與 Norepinephrine（去甲基腎上腺素）"],
+            ["交感神經系統中的 Sympatholytic 藥物作用為何？", "抗腎上腺素能（Antiadrenergic），即阻斷交感神經作用"],
+            ["副交感神經系統中的 Parasympathomimetic 藥物作用為何？", "膽鹼能（Cholinergic），即模擬副交感神經作用"],
+            ["在細胞膜受體活化過程中，受體結合配體後會發生什麼物理變化？", "構型改變（Conformational change）"],
+            ["cAMP 途徑最終會導致細胞內鈣離子濃度的上升還是下降？", "下降（Decrease）"],
+            ["支氣管擴張劑主要作用於氣道的哪一種組織？", "氣道平滑肌（Airway smooth muscle）"],
+            ["Epinephrine 在「代碼情況」（Code situations）下通常透過什麼途徑給藥？", "靜脈注射（IV）或氣管內滴注（Instillation）"],
+            ["除了局部副作用，類固醇的作用圖示顯示它還能抑制哪些促發炎蛋白的產生？", "物質 P 受體（Substance P receptors）與細胞激素（Cytokines）"],
+            ["使用類固醇後漱口的目的是為了移除殘留在哪裡的藥物？", "口咽部（Oropharyngeal area）"],
+            ["在 G 蛋白偶聯受體機制中，Gs 蛋白的 β-γ 部分在 α 亞單位解離後會如何？", "留在受體附近或參與其他信號路徑"],
+            ["哪一種吸入劑分類包含合成的 PGI2 類似物？", "Synthetic analogues of prostacyclin"],
+            ["慢性阻塞性肺病（COPD）主要包含哪兩種具體臨床狀況？", "慢性支氣管炎（Chronic bronchitis）與肺氣腫（Emphysema）"],
+            ["術語解析：ICS 是指哪一類藥物？", "Inhaled corticosteroids（吸入性類固醇）"],
+            ["哪一種受體主要負責心臟的興奮性反應？", "β1-receptor"],
+            ["哪一種受體主要負責支氣管平滑肌的放鬆？", "β2-receptor"],
+            ["Epinephrine 對於過敏性休克（Allergic shock）的給藥途徑為何？", "靜脈注射（IV）或皮下注射（Subcutaneous）"],
+            ["Budesonide 除了 Turbuhaler 粉劑外，還有哪種形式可供噴霧使用？", "溶液劑型（Solution），濃度為 0.5 mg 或 0.25 mg"],
+            ["支氣管擴張劑中，哪種藥物（如 Salmeterol）的藥效可維持至少 12 小時？", "LABA（長效 β2 作用劑）"],
+            ["類固醇對上皮細胞與杯狀細胞（Epithelial/Goblet cells）脫落有何作用？", "逆轉其脫落過程"],
+            ["當交感神經刺激 α 受體引起血管收縮時，對鼻塞有何臨床幫助？", "產生鼻黏膜去充血作用（Nasal decongestion）"],
+            ["在自律神經系統圖表中，副交感神經對瞳孔的作用是 _____。", "瞳孔收縮（Pupil constriction）"],
+            ["在自律神經系統圖表中，交感神經對心臟的作用是 _____。", "心率與收縮力增加"],
+            ["類固醇的三個一般抑製作用中，上調抗發炎基因的代表性物質是 _____。", "Lipocortin（脂皮素）"],
+            ["類固醇副作用：鵝口瘡在醫學上的正式名稱為何？", "Oropharyngeal candidiasis（口咽念珠菌症）"],
+            ["Serotide 中同時含有類固醇與 LABA，其中的 LABA 成分劑量單位通常標註為何？", "25μg 或 50μg"],
+            ["單純刺激 β2 受體「不會」產生哪種主要的副作用（相對於刺激 β1）？", "顯著的心臟興奮效應（如心悸）"],
+            ["交感神經興奮時，肺部的氣道阻力會上升還是下降？", "下降（因為支氣管擴張）"],
+            ["對於有 COPD 且伴隨慢性支氣管炎的患者，哪類藥物能幫助減少黏液過度分泌？", "Corticosteroids（類固醇）"],
+            ["Epinephrine 1:1000 的注射液濃度（mg/mL）是多少？", "1 mg/mL"],
+            ["類固醇的作用機制中，NF-κB 被抑制後會減少哪類蛋白質的產生？", "促發炎蛋白（Proinflammatory proteins）"],
+            ["當使用類固醇儲霧罐（Reservoir）時，主要可以減少藥物沉積在哪個部位？", "口咽部（進而減少局部副作用）"],
+            ["哪一種吸入劑類別包含氣溶膠化的抗感染藥物？", "Aerosolized antiinfective agents"],
+            ["哪一種吸入劑類別專門處理氣道分泌物問題？", "Mucus-controlling drug therapy"],
+            ["交感神經對腎上腺髓質的作用是刺激分泌哪兩種激素？", "Epinephrine 與 Norepinephrine"],
+            ["Gs 蛋白亞單位 α 活化 adenylyl cyclase 後，會消耗細胞內的 _____ 來生成 cAMP。", "ATP"],
+            ["吸入性類固醇的「局部」副作用通常在劑量增加時會如何變化？", "副作用風險增加（故建議使用最小有效劑量）"]
+        ];
+
+        let index = 0;
+        let stats = {}; 
+        let currentQueue = allData.map((d, i) => ({ q: d[0], a: d[1], origIdx: i }));
+
+        const card = document.getElementById('card');
+        const feedback = document.getElementById('feedback');
+        const badgeFront = document.getElementById('badge-front');
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function updateDisplay() {
+            card.classList.remove('is-flipped');
+            setTimeout(() => {
+                const item = currentQueue[index];
+                document.getElementById('question').textContent = item.q;
+                document.getElementById('answer').textContent = item.a;
+                document.getElementById('counter').textContent = `${index + 1} / ${currentQueue.length}`;
+                document.getElementById('progress-fill').style.width = `${((index + 1) / currentQueue.length) * 100}%`;
+                
+                const vals = Object.values(stats);
+                document.getElementById('learned-stat').textContent = vals.filter(v => v === 'learned').length;
+                document.getElementById('wrong-stat').textContent = vals.filter(v => v === 'wrong').length;
+                document.getElementById('skip-stat').textContent = vals.filter(v => v === 'skipped').length;
+
+                const status = stats[item.origIdx];
+                badgeFront.className = 'badge';
+                if (status === 'learned') {
+                    badgeFront.classList.add('badge-correct', 'show');
+                    badgeFront.innerHTML = 'O';
+                } else if (status === 'wrong') {
+                    badgeFront.classList.add('badge-wrong', 'show');
+                    badgeFront.innerHTML = 'X';
+                } else if (status === 'skipped') {
+                    badgeFront.classList.add('badge-skipped', 'show');
+                    badgeFront.innerHTML = '→';
+                }
+            }, 150);
+        }
+
+        function triggerFeedback(type) {
+            let symbol = '';
+            let colorClass = '';
+            
+            if (type === 'learned') { symbol = 'O'; colorClass = 'text-green-500'; }
+            else if (type === 'wrong') { symbol = 'X'; colorClass = 'text-red-500'; }
+            else { symbol = '→'; colorClass = 'text-gray-400'; }
+
+            feedback.textContent = symbol;
+            feedback.className = `feedback-overlay animate-feedback ${colorClass}`;
+            
+            feedback.addEventListener('animationend', () => {
+                feedback.className = 'feedback-overlay';
+            }, { once: true });
+        }
+
+        function mark(type) {
+            const item = currentQueue[index];
+            stats[item.origIdx] = type;
+            triggerFeedback(type);
+            
+            setTimeout(() => {
+                if (index < currentQueue.length - 1) {
+                    index++;
+                    updateDisplay();
+                } else {
+                    finishSession();
+                }
+            }, 450);
+        }
+
+        function finishSession() {
+            const wrongIdxs = currentQueue.filter(d => stats[d.origIdx] === 'wrong').map(d => d.origIdx);
+            const skipIdxs = currentQueue.filter(d => stats[d.origIdx] === 'skipped').map(d => d.origIdx);
+            const needReview = [...new Set([...wrongIdxs, ...skipIdxs])];
+
+            if (needReview.length > 0) {
+                if (confirm(`本輪結束！\n不熟：${wrongIdxs.length} 題\n跳過：${skipIdxs.length} 題\n\n是否對這些題目進行複習？`)) {
+                    currentQueue = needReview.map(i => ({ q: allData[i][0], a: allData[i][1], origIdx: i }));
+                    index = 0;
+                    document.getElementById('current-mode').textContent = "複習模式";
+                    document.getElementById('current-mode').classList.replace('text-blue-500', 'text-red-500');
+                    updateDisplay();
+                    return;
+                }
+            } else {
+                alert("恭喜！全數通過測試！");
+            }
+            resetAll();
+        }
+
+        function resetAll() {
+            stats = {}; index = 0;
+            currentQueue = allData.map((d, i) => ({ q: d[0], a: d[1], origIdx: i }));
+            document.getElementById('current-mode').textContent = "精進模式";
+            document.getElementById('current-mode').classList.remove('text-red-500', 'text-purple-600');
+            document.getElementById('current-mode').classList.add('text-blue-500');
+            updateDisplay();
+        }
+
+        document.getElementById('shuffle').onclick = () => {
+            if (confirm("要打亂題目順序並重新開始嗎？")) {
+                stats = {}; 
+                index = 0;
+                currentQueue = shuffleArray(allData.map((d, i) => ({ q: d[0], a: d[1], origIdx: i })));
+                const modeTag = document.getElementById('current-mode');
+                modeTag.textContent = "隨機模式";
+                modeTag.className = "text-[10px] font-black text-purple-600 uppercase tracking-widest block mb-1";
+                updateDisplay();
+            }
+        };
+
+        card.onclick = () => card.classList.toggle('is-flipped');
+        document.getElementById('mark-correct').onclick = () => mark('learned');
+        document.getElementById('mark-wrong').onclick = () => mark('wrong');
+        document.getElementById('mark-skip').onclick = () => mark('skipped');
+        document.getElementById('next').onclick = () => { if (index < currentQueue.length - 1) { index++; updateDisplay(); } };
+        document.getElementById('prev').onclick = () => { if (index > 0) { index--; updateDisplay(); } };
+        document.getElementById('restart').onclick = () => { if(confirm("確定要重置所有進度嗎？")) resetAll(); };
+
+        updateDisplay();
+    </script>
+</body>
+</html>
